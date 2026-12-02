@@ -9,12 +9,7 @@ VERIFY_TOKEN = os.environ.get("VERIFY_TOKEN", "vegan-falacias-123")
 DEEPSEEK_API_KEY = os.environ.get("DEEPSEEK_API_KEY")
 PAGE_ID = "1512927398563968"
 
-SYSTEM_PROMPT = """
-Eres 'Vegan Detector de Falacias'. Analiza el mensaje del usuario.
-Si contiene una falacia lógica, identifícala, explica en 2-3 frases por qué es una falacia y da un contraejemplo vegano.
-Si no contiene falacia, dilo amablemente y pregunta por otro argumento.
-Responde siempre en español, tono claro, sin sermones. Máximo 3 frases cortas para que sirva en comentarios.
-"""
+SYSTEM_PROMPT = os.environ.get("SYSTEM_PROMPT")
 
 def llamar_deepseek(mensaje_usuario):
     try:

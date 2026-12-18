@@ -62,11 +62,13 @@ def obtener_texto_publicacion(post_id):
             params={"fields": "message", "access_token": PAGE_ACCESS_TOKEN},
             timeout=20
         )
+        print("Graph post status:", r.status_code, r.text[:500])
         texto = r.json().get("message", "")
     except Exception as e:
         print("Error obteniendo post:", e)
         texto = ""
-    cache_posts[post_id] = texto
+    if texto:
+        cache_posts[post_id] = texto
     print("Texto publicación:", texto[:200])
     return texto
 

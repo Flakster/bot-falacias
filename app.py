@@ -51,6 +51,38 @@ def responder_comentario(comment_id, texto):
     )
     print("Comentario respondido:", r.status_code, r.text[:500])
 
+cache_posts = {}
+
+def obtener_texto_publicacion(post_id):
+    if post_id in cache_posts:
+        return cache_posts[post_id]
+    try:
+        r = requests.get(
+            f"https://graph.facebook.com/v21.0/{post_id}",
+            params={"fields": "message", "access_token": PAGE_ACCESS_TOKEN},
+            timeout=20
+        )
+        texto = r.json().get("message", "")
+    except Exception as e:
+        print("Error obteniendo post:", e)
+        texto = ""
+    cache_posts[post_id] = texto
+    print("Texto publicación:", texto[:200])
+    return texto
+
+def comentario_tiene_foto(comment_id):
+    try:
+        r = requests.get(
+            f"https://graph.facebook.com/v21.0/{comment_id}",
+            params={"fields": "message,attachment", "access_token": PAGE_ACCESS_TOKEN},
+            timeout=20
+        )
+        data = r.json()
+        return "attachment" in data, data.get("message", "")
+    except Exception as e:
+        print("Error revisando foto:", e)
+        return False, ""
+
 @app.route("/webhook", methods=["GET"])
 def verify():
     if request.args.get("hub.verify_token") == VERIFY_TOKEN:
@@ -77,12 +109,41 @@ def webhook():
                     value = change.get("value", {})
                     if value.get("item") == "comment" and value.get("verb") == "add":
                         comment_id = value.get("comment_id")
-                        texto_comentario = value.get("message")
+                        post_id = value.get("post_id")
+                        parent_id = value.get("parent_id")
+                        texto_comentario = value.get("message") or ""
                         sender_id = value.get("from", {}).get("id")
-                        print(f"Comentario recibido: {texto_comentario} id: {comment_id}")
-                        if sender_id != PAGE_ID and texto_comentario and comment_id:
-                            respuesta = llamar_deepseek(texto_comentario)
-                            responder_comentario(comment_id, respuesta)
+                        print(f"Comentario recibido: {texto_comentario} id: {comment_id} post: {post_id} parent: {parent_id}")
+
+                        if sender_id == PAGE_ID or not comment_id:
+                            continue
+
+                        # Solo comentarios principales, respuesta a la publicación
+                        # Si parent_id existe y es distinto al post, es respuesta a otra persona
+                        if parent_id and parent_id != post_id:
+                            print("Es respuesta a otro comentario, se ignora por ahora")
+                            continue
+
+                        # Caso foto / imagen
+                        tiene_foto, mensaje_real = comentario_tiene_foto(comment_id)
+                        if tiene_foto:
+                            responder_comentario(comment_id, "Solo analizo argumentos escritos. Si en esa imagen hay un argumento, escríbelo como texto y te digo si contiene falacias.")
+                            continue
+
+                        if not texto_comentario.strip():
+                            continue
+
+                        # Caso normal: ahora sí con contexto de la publicación
+                        texto_post = obtener_texto_publicacion(post_id) if post_id else ""
+
+                        prompt_usuario = f"Publicación original:\n{texto_post}\n\nComentario a analizar:\n{texto_comentario}"
+                        respuesta = llamar_deepseek(prompt_usuario)
+
+                        if respuesta.strip() == "NO_REPLY":
+                            print("DeepSeek dijo NO_REPLY, no se responde")
+                            continue
+
+                        responder_comentario(comment_id, respuesta)    
     except Exception as e:
         print("Error en webhook:", e)
     return "OK", 200
